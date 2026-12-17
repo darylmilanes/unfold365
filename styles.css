@@ -61,3 +61,8 @@ textarea{line-height:1.5;resize:vertical}
 .heat i{height:19px;border-radius:2px;background:#e6edf6}
 .heat .tone1{background:#99d6ff}.heat .tone2{background:#3288d5}.heat .tone3{background:#054a99}.heat .tone4{background:#f6f8fa}
 summary{cursor:pointer;padding:14px 0;color:var(--blue);font-weight:600;min-height:44px}
+.intro{text-align:center;background:linear-gradient(145deg,#e4f1ff,#f7fbff);padding:16px;border-radius:20px}
+.intro img{border-radius:15px}
+#hideGuide{width:20px;min-height:20px;height:20px;margin:0;accent-color:var(--blue)}
+label:has(#hideGuide){min-height:44px;cursor:pointer}
+.idea{display:block;background:#f4f7fc;padding:12px;margin-bottom:6px}

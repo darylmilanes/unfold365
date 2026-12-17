@@ -63,6 +63,10 @@ assert.ok(!canCarry(oldGoal,"2027"))
 assert.equal(oldGoal.logs["2026-12-14"],1)
 assert.match(review("2026",report),/targets met/)
 assert.match(panel.innerHTML,/Seal letter/)
+ideas();assert.match(panel.innerHTML,/Read 12 books/)
+for(const suggestion of suggestions){editor(null,suggestion);assert.ok(valid(draft));assert.equal(editing,false);assert.equal(draft.name,suggestion.name)}
+welcome();assert.match(panel.innerHTML,/Do not show again/)
+yearView("2026");assert.match(panel.innerHTML,/check-ins/);previousYears();assert.match(panel.innerHTML,/Year in review/)
 `)
 const self={}
 eval(fs.readFileSync('sw.js','utf8')+`

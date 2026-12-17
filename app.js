@@ -63,7 +63,7 @@ function confirmBox(msg,yes='Continue'){
 }
 function read(){
  const store=db.transaction('journal').objectStore('journal'), journal=store.get('memories'), req=store.get('data')
- req.onsuccess=()=>{memories=journal.result||[];goals=req.result?.goals||[];rev=req.result?.rev||0;render()}
+ req.onsuccess=()=>{memories=journal.result||[];goals=req.result?.goals||[];rev=req.result?.rev||0;render();firstVisit()}
  req.onerror=()=>confirmBox('Could not load local data. Reopen the app.','OK')
 }
 async function save(next,msg='Saved',notes=memories){
@@ -124,7 +124,7 @@ function render(){
   }
   if(!list.length&&goals.length)html+='<p>No commitments due on '+pretty(day)+'.</p>'
  }
- if(!goals.length&&tab!==2)html+='<section class="hero"><img src="icon-192.png" width="76" alt=""><h2>What would you like to change?</h2><p>A space to become the person you envision.</p>'+btn('Create a resolution','add','primary')+'<small>Saved on this device. Export a backup from the menu to keep a copy.</small></section>'
+ if(!goals.length&&tab!==2)html+='<section class="hero"><img src="icon-192.png" width="76" alt=""><h2>What would you like to change?</h2><p>A space to become the person you envision.</p>'+btn('Create a resolution','add','primary')+btn('Browse ideas','ideas','active full')+'<small>Saved on this device. Export a backup from the menu to keep a copy.</small></section>'
  if(tab===0&&day<=today())html+=btn('✎  Reflect on '+pretty(day),'note:0','active full')
  main.innerHTML=html
 }
@@ -143,13 +143,14 @@ const field=(label,id,value='',attrs='')=>'<label>'+esc(label)+'<input id="'+id+
 const chips=(label,items,current,action)=>'<fieldset><legend>'+label+'</legend><div class="chips">'+items.map((x,i)=>btn(esc(x),action+':'+i).replace('type="button"','type="button" aria-pressed="'+current.includes(i)+'"')).join('')+'</div></fieldset>'
 const footer=remove=>'<footer>'+(remove?btn(icon(7),remove,'danger','Delete'):'')+btn('Cancel','close','light')+'<button class="primary">Save</button></footer>'
 let draft,editing,picking,view
-function editor(g){
+function editor(g,template){
  editing=!!g
  draft=g?structuredClone(g):{id:crypto.randomUUID(),name:'',category:'Personal Growth',why:'',start:today(),end:today().slice(0,4)+'-12-31',type:0,period:0,times:1,days:[],base:0,target:1,unit:'',logs:{},paused:false}
+ if(template)Object.assign(draft,template)
  const x=draft
- show(g?'Edit resolution':'New resolution','<form id="editor">'+field('Resolution','name',x.name,'required maxlength="100" placeholder="e.g. Read 12 books"')+'<div id="category"></div>'+(entries(x,'9999').length?'<p>Tracking type · '+types[x.type]+'</p>':'<div id="type"></div>')+'<div id="options"></div><div class="row">'+['start','end'].map((k,i)=>'<div class="grow"><small>'+(i?'Target date':'Start date')+'</small>'+btn(pretty(x[k]),'date:'+k,'light full')+'</div>').join('')+'</div>'+field('Why this matters (optional)','why',x.why,'maxlength="500"')+'<p class="danger" id="error"></p>'+footer(g?'remove':'')+'</form>')
+ show(g?'Edit resolution':'New resolution',(!g&&!template?btn('Browse ideas','ideas','active'):'')+'<form id="editor">'+field('Resolution','name',x.name,'required maxlength="100" placeholder="e.g. Read 12 books"')+'<div id="category"></div>'+(entries(x,'9999').length?'<p>Tracking type · '+types[x.type]+'</p>':'<div id="type"></div>')+'<div id="options"></div><div class="row">'+['start','end'].map((k,i)=>'<div class="grow"><small>'+(i?'Target date':'Start date')+'</small>'+btn(pretty(x[k]),'date:'+k,'light full')+'</div>').join('')+'</div>'+field('Why this matters (optional)','why',x.why,'maxlength="500"')+'<p class="danger" id="error"></p>'+footer(g?'remove':'')+'</form>')
  updateOptions()
- if(!g)$('#name').focus()
+ if(!g&&!template)$('#name').focus()
 }
 function updateOptions(){
  const g=draft
@@ -208,7 +209,7 @@ function picker(){
 }
 function move(s,n){return key(new Date(date(s).getFullYear(),date(s).getMonth()+n,1,12))}
 function drawer(){
- show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Previous Years','Journal & Milestones','Letters to Myself','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,2,1,8,3,4,0,5,6][i])+name,['year','previous','journal','letters','export','import','install','refresh','about'][i])).join(''),true)
+ show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Previous Years','Journal & Milestones','Letters to Myself','Getting Started','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,2,1,8,6,3,4,0,5,6][i])+name,['year','previous','journal','letters','guide','export','import','install','refresh','about'][i])).join(''),true)
 }
 function backup(){
  const a=document.createElement('a')
@@ -264,11 +265,15 @@ document.onclick=async e=>{
  case 'import':return $('#file').click()
  case 'install':return show('Install App','<p>On iPhone, open in Safari, tap Share and choose Add to Home Screen. On Android, open the Chrome menu and choose Install app or Add to Home screen.</p><p>Export first if you already have browser records. Home Screen storage can be separate.</p>')
  case 'refresh':return refresh()
+ case 'guide':return welcome()
+ case 'guideExit':return leaveGuide(id)
+ case 'suggest':return editor(null,suggestions[i])
+ case 'ideas':if(!dirty||await confirmBox('Discard this draft and browse ideas?','Discard'))ideas();return
  case 'previous':return previousYears()
  case 'roll':return rolloverGoal(g,k)
  case 'year':return yearView(id||today().slice(0,4))
  case 'inspect':closePanel();day=id;tab=2;break
- case 'about':return show('Unfold365 · v1.4','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
+ case 'about':return show('Unfold365 · v1.5','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
  case 'selected':closePanel();tab=0;break
  }
  render()
@@ -373,4 +378,46 @@ async function openMemory(id){
    achieved.map(g=>'<p>✓ '+esc(g.name)+'</p>').join('')+noteRows(wins)
  }
  show('Letter from '+pretty(m.date),body+btn('All letters','letters','active')+btn(icon(7),'discardNote:'+id,'danger','Delete letter'))
+}
+
+const guideKey='unfold365.hideGuide'
+let checkedWelcome=false
+const suggestions=[
+ {name:'Walk three days a week',category:'Health & Fitness',type:0,period:1,times:3},
+ {name:'Read 12 books',category:'Education',type:1,target:12,unit:'books'},
+ {name:'Build an emergency fund',category:'Financial',type:2,target:10000},
+ {name:'Reduce daily screen time',category:'Personal Growth',type:3,base:4,target:2,unit:'hours'},
+ {name:'Finish a course',category:'Career',type:4},
+ {name:'Skip sugary drinks',category:'Lifestyle',type:5},
+ {name:'Pray each morning',category:'Spiritual',type:0},
+ {name:'Call family on Sundays',category:'Relationships',type:0,period:3,days:[0]}
+]
+function hideGuide(){
+ try{return localStorage.getItem(guideKey)==='yes'}catch{return false}
+}
+function firstVisit(){
+ if(checkedWelcome)return
+ checkedWelcome=true
+ if(!goals.length&&!memories.length&&!hideGuide()&&!panel.open)welcome()
+}
+function welcome(){
+ show('Welcome to Unfold365','<section class="intro"><img src="icon-192.png" width="60" alt=""><h2>A space to become the person you envision.</h2></section>'+
+  '<p>1. Choose one resolution and set a realistic target.</p><p>2. Check in on Today. Missing a day won’t erase your progress.</p><p>3. Visit Journey to reflect and see your year.</p>'+
+  '<p>Free and ad-free. Records stay on this device. Export a backup from the menu before clearing site data.</p>'+
+  '<label class="row"><input type="checkbox" id="hideGuide" '+(hideGuide()?'checked':'')+'>Do not show again</label>'+
+  btn('Choose an idea','guideExit:ideas','primary full')+btn('Write my own','guideExit:blank','active full')+btn('Skip for now','guideExit:skip','full'))
+ $('#hideGuide').oninput=e=>{
+  e.stopPropagation()
+  try{localStorage.setItem(guideKey,e.target.checked?'yes':'no')}
+  catch{e.target.checked=false;confirmBox('This browser could not save your preference.','OK')}
+ }
+}
+function leaveGuide(action){
+ if(action==='ideas')ideas()
+ else if(action==='blank')editor()
+ else closePanel()
+}
+function ideas(){
+ show('Resolution ideas','<p>Choose a starting point. Edit the dates and target before saving.</p>'+
+  suggestions.map((s,i)=>btn('<b>'+esc(s.name)+'</b><small>'+esc(s.category)+' · '+types[s.type]+'</small>','suggest:'+i,'grow full idea')).join('')+btn('Write my own','add','active full'))
 }
