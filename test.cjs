@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
 const elements={}
 const document={querySelector:s=>elements[s]??={setAttribute(){},showModal(){},focus(){},close(){}},addEventListener(){}}
 const indexedDB={open:()=>({})},setInterval=()=>{}
-eval(fs.readFileSync('app.js','utf8')+`
+eval(fs.readFileSync('year.js','utf8')+'\n'+fs.readFileSync('app.js','utf8')+`
 render()
 assert.match(main.innerHTML,/Create a resolution/)
 editor()
@@ -47,6 +47,10 @@ letter.read=true;openMemory(letter.id)
 assert.match(panel.innerHTML,/private message/)
 assert.match(panel.innerHTML,/first &lt;win>/)
 compose(2)
+const report=annual("2026","2026-12-31")
+assert.equal(report.counts.get("2026-12-14"),6)
+assert.equal(annual("2025").counts.size,0)
+assert.equal(heatmap("2028",new Map()).split("<i ").length-1,366)
 assert.match(panel.innerHTML,/Seal letter/)
 `)
 const self={}

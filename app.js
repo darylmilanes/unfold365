@@ -110,6 +110,7 @@ function render(){
  }
  if(tab===1)html+=goals.map(card).join('')
  else if(tab===2){
+  html+=btn('Yearly insights','year:'+day.slice(0,4),'light full')
   html+='<article>'+heading(day,'month')+calendar(day)+'<small>🟢 Logged activity · Blue fill marks today</small></article><h2>'+pretty(day)+'</h2>'+btn('View commitments','selected','light')
   html+=journalDay(day)
   html+=goals.filter(g=>g.logs[day]!=null).map(g=>'<article>'+btn(title(g)+'<small>'+(numeric(g)?format(g,g.logs[day]):'Completed')+'</small>','detail:'+g.id,'grow full')+'</article>').join('')||'<p>No check-ins recorded.</p>'
@@ -263,11 +264,9 @@ document.onclick=async e=>{
  case 'import':return $('#file').click()
  case 'install':return show('Install App','<p>On iPhone, open in Safari, tap Share and choose Add to Home Screen. On Android, open the Chrome menu and choose Install app or Add to Home screen.</p><p>Export first if you already have browser records. Home Screen storage can be separate.</p>')
  case 'refresh':return refresh()
- case 'year':{
-  const y=today().slice(0,4),list=goals.filter(x=>x.start.slice(0,4)<=y&&x.end.slice(0,4)>=y)
-  return show('My Year · '+y,'<h2>'+list.length+' resolutions</h2><p>'+new Set(list.flatMap(x=>entries(x).filter(d=>d.startsWith(y)))).size+' days with check-ins</p>'+list.map(card).join(''))
- }
- case 'about':return show('Unfold365 · v1.2','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
+ case 'year':return yearView(id||today().slice(0,4))
+ case 'inspect':closePanel();day=id;tab=2;break
+ case 'about':return show('Unfold365 · v1.3','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
  case 'selected':closePanel();tab=0;break
  }
  render()

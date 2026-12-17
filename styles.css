@@ -56,3 +56,7 @@ textarea{line-height:1.5;resize:vertical}
 .preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note-list{max-height:55dvh;overflow:auto}
 .note-list button{display:block;margin-bottom:6px;background:#f4f7fc;padding:12px}
+.heat{display:grid;grid-template-columns:32px 1fr 24px;align-items:center;width:100%;font-size:12px;padding:2px}
+.heat span{display:grid;grid-template-columns:repeat(31,1fr);gap:1px}
+.heat i{height:19px;border-radius:2px;background:#e6edf6}
+.heat .tone1{background:#99d6ff}.heat .tone2{background:#3288d5}.heat .tone3{background:#054a99}.heat .tone4{background:#f6f8fa}
