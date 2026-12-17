@@ -60,3 +60,4 @@ textarea{line-height:1.5;resize:vertical}
 .heat span{display:grid;grid-template-columns:repeat(31,1fr);gap:1px}
 .heat i{height:19px;border-radius:2px;background:#e6edf6}
 .heat .tone1{background:#99d6ff}.heat .tone2{background:#3288d5}.heat .tone3{background:#054a99}.heat .tone4{background:#f6f8fa}
+summary{cursor:pointer;padding:14px 0;color:var(--blue);font-weight:600;min-height:44px}

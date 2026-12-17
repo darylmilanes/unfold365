@@ -1,4 +1,4 @@
-# Unfold365 v1.3
+# Unfold365 v1.4
 
 A space to become the person you envision.
 
@@ -20,3 +20,6 @@ The app keeps the original database and adds a memories key in the journal store
 
 ## v1.3
 year.js powers My Year and Journey insights. The month totals count distinct logged days. Shade intensity counts one, two or at least three check-ins. Check-ins exclude journal items. Targets show cumulative results through the selected year.
+
+## v1.4
+My Year includes a review and optional carry-over for each resolution ending that year. Previous Years lists prior years with records plus last year. Review counts target-based resolutions with activity that year meeting their target at the cutoff. History reflects current edits. Each new copy retains the original starting value and target, resets activity, and runs January through December. A source can have only one existing copy.

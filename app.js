@@ -208,7 +208,7 @@ function picker(){
 }
 function move(s,n){return key(new Date(date(s).getFullYear(),date(s).getMonth()+n,1,12))}
 function drawer(){
- show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Journal & Milestones','Letters to Myself','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,1,8,3,4,0,5,6][i])+name,['year','journal','letters','export','import','install','refresh','about'][i])).join(''),true)
+ show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Previous Years','Journal & Milestones','Letters to Myself','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,2,1,8,3,4,0,5,6][i])+name,['year','previous','journal','letters','export','import','install','refresh','about'][i])).join(''),true)
 }
 function backup(){
  const a=document.createElement('a')
@@ -264,9 +264,11 @@ document.onclick=async e=>{
  case 'import':return $('#file').click()
  case 'install':return show('Install App','<p>On iPhone, open in Safari, tap Share and choose Add to Home Screen. On Android, open the Chrome menu and choose Install app or Add to Home screen.</p><p>Export first if you already have browser records. Home Screen storage can be separate.</p>')
  case 'refresh':return refresh()
+ case 'previous':return previousYears()
+ case 'roll':return rolloverGoal(g,k)
  case 'year':return yearView(id||today().slice(0,4))
  case 'inspect':closePanel();day=id;tab=2;break
- case 'about':return show('Unfold365 · v1.3','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
+ case 'about':return show('Unfold365 · v1.4','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
  case 'selected':closePanel();tab=0;break
  }
  render()
