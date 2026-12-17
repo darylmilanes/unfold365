@@ -1,28 +1,23 @@
-# Unfold365 v1.5
+# Unfold365 v1.6
 
 A space to become the person you envision.
 
-Publish main / (root) with GitHub Pages over HTTPS. Open the project URL online once before trying offline. On iPhone use Safari → Share → Add to Home Screen. For local development use localhost. Run tests with Node 22+ using `node test.cjs`.
+Publish main from the repository root on GitHub Pages over HTTPS. Open online before first offline use. On iPhone use Safari → Share → Add to Home Screen. Existing users can use Refresh App from the sidebar. Close old tabs before switching versions. No Firebase or rules changes.
 
-Today shows scheduled check-ins. Choose Journey → date → View commitments to backfill. Use Resolutions to edit, pause, delete or change a history entry. Habit quotas count distinct dates per Monday–Sunday week or calendar month. Custom habits use selected weekdays. Count and savings use daily additions, with savings stored in centavos. Decrease uses the latest measurement. One-time goals finish once. Abstinence counts confirmed days without assuming a missed check-in means a lapse.
+## One day at a time
 
-Records stay in IndexedDB on this device and browser profile. No accounts, sync or Firestore rules. Export JSON regularly and before clearing storage or switching to an installed app. Import replaces all records after confirmation. Older v1.0 backups replace only resolutions. Backups are plaintext. Treat other scripts hosted on the same origin as trusted.
+Today contains resolution creation and daily check-ins. Choose a category, a tracking type and, for habits, a frequency. Set the target and dates. Weekly and custom weekday schedules require seven days between dates. Monthly schedules require one calendar month, clamped to the last day of the following month. Other targets must follow the start by at least a day. Existing data remains readable. Editing an older short schedule requires valid dates.
 
-Release files include index.html, styles.css, app.js, year.js, sw.js, manifest.json, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico, test.cjs and README.md. Keep versioned asset URLs, header and cache name aligned. Suggested commit message is "Unfold365 v1.5 - Add guided setup and editable resolution ideas".
+Resolutions contains a calendar for reviewing and backfilling check-ins. Milestones show overall progress as of today, with checkpoints at 25%, 50%, 75% and 100%. One-time goals switch directly to complete. Daily, abstinence and custom goals count eligible dates. Weekly and monthly credit is capped per Monday–Sunday week or calendar month and partial periods use available days. Count and savings entries add to the starting value. Decreasing goals use the latest measurement. Daily savings pace divides the remaining centavos by the remaining days, including today, rounded up.
 
-Manual smoke tests before wider distribution include Safari and Android installation, midnight rollover, offline relaunch, backup round trip, sidebar dismissal, keyboard layout and refresh after deployment.
+My Year includes the heatmap, yearly review and optional rollover. Previous Years requires a previous resolution period or letter. A rollover copies starting values and targets and leaves the original history untouched.
 
-## Journal and letters
+## Local data
 
-Use Today to reflect or Journey to choose a date and record a milestone. Open Journal & Milestones from the sidebar to edit or delete entries. Letters to Myself lets you write a letter and choose a future date. Today shows a reminder once it is ready. Open the letter to see check-in days, milestones and recorded targets reached during that period. These summaries use the current records and targets. Sealing is symbolic and uses local device time. No encryption or external notifications. Sealed letters can be deleted with confirmation.
+IndexedDB holds records on this device and browser profile. Use Export Backup before clearing site data. Import Backup accepts earlier files. A v1.0 backup replaces resolutions only. Later backups replace all records after confirmation. Old reflections and manual milestones remain in storage and backups without a separate journal interface. Letters use local time and are unencrypted, including in backup files. The welcome preference stays in localStorage.
 
-The app keeps the original database and adds a memories key in the journal store. Export before upgrades. Close older tabs before using the new version. A v1.0 app cannot read v1.2 or newer backups.
+## Release
 
-## v1.3
-year.js powers My Year and Journey insights. The month totals count distinct logged days. Shade intensity counts one, two or at least three check-ins. Check-ins exclude journal items. Targets show cumulative results through the selected year.
+Changed index.html, styles.css, app.js, year.js, sw.js, test.cjs and README.md. Keep manifest.json and all icons at the root. Suggested commit message is “Unfold365 v1.6 - Simplify daily check-ins and track measurable milestones”.
 
-## v1.4
-My Year includes a review and optional carry-over for each resolution ending that year. Previous Years lists prior years with records plus last year. Review counts target-based resolutions with activity that year meeting their target at the cutoff. History reflects current edits. Each new copy retains the original starting value and target, resets activity, and runs January through December. A source can have only one existing copy.
-
-## v1.5
-New users can skip the welcome guide or opt out with Do not show again. Existing records bypass the guide. Reopen Getting Started in the menu or Browse ideas in a new resolution. Eight examples are editable before saving. The guide preference is local to this browser and excluded from backups.
+Run node test.cjs with Node 22+. Tests use DOM stubs. Check touch interactions, reduced motion, sidebar dismissal, import, offline relaunch and keyboard layout on target devices before wider distribution.

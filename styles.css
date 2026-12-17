@@ -48,7 +48,6 @@ fieldset{border:none;padding:0;margin:12px 0;min-width:0}
 footer{position:sticky;bottom:-20px;background:white;padding:14px 0 calc(14px + env(safe-area-inset-bottom))}
 footer button{flex:1}
 [role=status]:not(:empty){position:fixed;bottom:calc(var(--bottom) + 10px);left:50%;transform:translateX(-50%);background:#102945;color:white;padding:12px 16px;border-radius:16px;width:max-content;max-width:90%}
-@media(prefers-reduced-motion:no-preference){dialog[open]{animation:show .18s ease-out}@keyframes show{from{opacity:0;transform:translateY(6px)}}}
 .full{width:100%}dialog{overflow-wrap:anywhere}#editor .row{flex-wrap:wrap}#editor .grow{min-width:110px}
 .letter{background:linear-gradient(135deg,#e1efff,#f7fbff);border-radius:20px;padding:16px;margin:12px 0}
 .prose{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere}
@@ -66,3 +65,21 @@ summary{cursor:pointer;padding:14px 0;color:var(--blue);font-weight:600;min-heig
 #hideGuide{width:20px;min-height:20px;height:20px;margin:0;accent-color:var(--blue)}
 label:has(#hideGuide){min-height:44px;cursor:pointer}
 .idea{display:block;background:#f4f7fc;padding:12px;margin-bottom:6px}
+[hidden]{display:none!important}
+.drawer h2:focus,.drawer button:focus:not(:focus-visible){outline:none}
+.drawer button:disabled{color:#637287;opacity:.58;cursor:default}
+#steps .full{display:block}
+#steps .active{font-size:14px}
+#setup .row{margin-top:12px}
+#setup small{margin-bottom:4px}
+dialog{overscroll-behavior:contain}
+@media(prefers-reduced-motion:no-preference){
+ :root{--unfold:240ms cubic-bezier(.2,.75,.25,1)}
+ dialog[open],.reveal,main>article,main>.hero{animation:unfold var(--unfold)}
+ dialog.drawer[open]{animation-name:slideIn}
+ dialog[open]::backdrop{animation:fadeIn var(--unfold)}
+ button{transition:background-color var(--unfold),color var(--unfold)}
+ @keyframes unfold{from{opacity:0;transform:translateY(12px)}}
+ @keyframes slideIn{from{opacity:0;transform:translateX(-22px)}}
+ @keyframes fadeIn{from{opacity:0}}
+}
