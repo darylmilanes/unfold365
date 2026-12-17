@@ -1,0 +1,286 @@
+'use strict'
+const $=s=>document.querySelector(s), main=$('main'),panel=$('#panel'),ask=$('#ask')
+const types=['Habit','Count','Savings','Decrease','One-time','Abstinence']
+const categories=['Health & Fitness','Financial','Career','Education','Relationships','Spiritual','Personal Growth','Lifestyle','Other']
+const periods=['Daily','Weekly','Monthly','Custom']
+const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const pad=n=>String(n).padStart(2,'0')
+const key=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-')
+const date=s=>new Date(s+'T12:00:00')
+const today=()=>key(new Date())
+const shift=(s,n)=>{const d=date(s);d.setDate(d.getDate()+n);return key(d)}
+const pretty=s=>date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})
+const month=s=>date(s).toLocaleDateString('en-US',{month:'long',year:'numeric'})
+const validDate=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&key(date(s))===s
+const numeric=g=>[1,2,3].includes(g.type)
+const money=g=>g.type===2
+const format=(g,n)=>money(g)?'₱'+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):n.toLocaleString('en-US')+' '+esc(g.unit)
+const amount=(g,n)=>money(g)?n/100:n
+const inside=(g,d)=>d>=g.start&&d<=g.end
+const scheduled=(g,d)=>inside(g,d)&&(g.type!==0||g.period!==3||g.days.includes(date(d).getDay()))
+const entries=(g,d=today())=>Object.keys(g.logs).filter(x=>x<=d).sort()
+function stats(g,d=today()){
+ const logs=entries(g,d)
+ let value=logs.length, goal=1, ratio=value, label=''
+ if(numeric(g)){
+  value=g.type===3?(g.logs[logs.at(-1)]??g.base):logs.reduce((n,k)=>n+g.logs[k],g.base)
+  ratio=value===g.base?0:(value-g.base)/(g.target-g.base)
+  label=format(g,value)+' → '+format(g,g.target)
+ }else if(g.type===4)label=value?'Achieved':'One-time'
+ else{
+  const ref=d>g.end?g.end:d<g.start?g.start:d
+  let from=ref
+  if(g.type===0&&g.period===1)from=shift(ref,-((date(ref).getDay()+6)%7))
+  if(g.type===0&&g.period===2)from=ref.slice(0,8)+'01'
+  goal=g.type===0?g.times:1
+  value=logs.filter(k=>k>=from).length
+  ratio=value/goal
+  label=g.type===5?logs.length+' days logged · Abstinence':value+' of '+goal+' · '+(g.period===3?'Scheduled day':periods[g.period])
+ }
+ return {label,ratio,complete:ratio>=1}
+}
+let db,goals=[],rev=0,tab=0,day=today(),dirty=false,busy=false,timer
+function valid(g){
+ const str=(s,n)=>typeof s==='string'&&s.length<=n
+ const num=n=>Number.isFinite(n)&&n>=0&&n<=1e13&&(!money(g)||Number.isSafeInteger(n))
+ return g&&/^[a-f0-9-]{36}$/.test(g.id)&&typeof g.id==='string'&&str(g.name,100)&&g.name.trim()&&str(g.why,500)&&str(g.unit,24)&&
+ categories.includes(g.category)&&Number.isInteger(g.type)&&types[g.type]&&typeof g.paused==='boolean'&&
+ validDate(g.start)&&validDate(g.end)&&g.start<=g.end&&Number.isInteger(g.period)&&periods[g.period]&&
+ Number.isInteger(g.times)&&g.times>=1&&g.times<=[1,7,31,1][g.period]&&Array.isArray(g.days)&&g.days.every(i=>Number.isInteger(i)&&days[i])&&(g.period!==3||g.days.length)&&
+ num(g.base)&&num(g.target)&&(!numeric(g)||(g.type===3?g.base>g.target:g.target>g.base))&&
+ g.logs&&Object.getPrototypeOf(g.logs)===Object.prototype&&Object.entries(g.logs).every(([k,v])=>validDate(k)&&inside(g,k)&&num(v)&&(numeric(g)?g.type===3||v>0:v===1))&&
+ (g.type!==4||Object.keys(g.logs).length<=1)
+}
+function notify(msg){
+ clearTimeout(timer);$('[role=status]').textContent=msg
+ timer=setTimeout(()=>$('[role=status]').textContent='',2600)
+}
+function confirmBox(msg,yes='Continue'){
+ ask.innerHTML='<p>'+esc(msg)+'</p><form method="dialog"><footer>'+(yes==='OK'?'':'<button value="no">Cancel</button>')+'<button class="primary" value="yes">'+yes+'</button></footer></form>'
+ ask.returnValue='';ask.showModal()
+ return new Promise(resolve=>ask.onclose=()=>resolve(ask.returnValue==='yes'))
+}
+function read(){
+ const req=db.transaction('journal').objectStore('journal').get('data')
+ req.onsuccess=()=>{goals=req.result?.goals||[];rev=req.result?.rev||0;render()}
+ req.onerror=()=>confirmBox('Could not load local data. Reopen the app.','OK')
+}
+async function save(next,msg='Saved'){
+ if(busy)return
+ if(!next.every(valid)||new Set(next.map(g=>g.id)).size!==next.length)return confirmBox('Check the dates, values and schedule. Existing entries must stay within the date range.','OK')
+ busy=true
+ try{
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction('journal','readwrite'),store=tx.objectStore('journal'),r=store.get('data')
+   r.onsuccess=()=>{if((r.result?.rev||0)!==rev)tx.abort();else store.put({goals:next,rev:rev+1},'data')}
+   tx.oncomplete=resolve;tx.onabort=reject
+  })
+  rev++;goals=next;closePanel();render();notify(msg)
+ }catch{await confirmBox('Save failed. Check storage space or reload if another tab edited your data.','OK')}
+ finally{busy=false}
+}
+const replace=g=>save(goals.map(x=>x.id===g.id?g:x))
+const btn=(label,action,cls='',name='')=>'<button type="button" data-do="'+action+'" class="'+cls+'" '+(name?'aria-label="'+esc(name)+'"':'')+'>'+label+'</button>'
+const paths=['M3 10L12 3L21 10V21H3ZM10 21V14H14V21','M5 4H21V20H5ZM2 9H8M2 15H8M11 12L14 15L19 9','M3 5H21V21H3ZM3 10H21M8 3V7M16 3V7M8 15H9M15 15H16','M12 3V16M7 11L12 16L17 11M3 17V21H21V17','M12 16V3M7 8L12 3L17 8M3 17V21H21V17','M20 9A8 8 0 1 0 20 16M20 3V9H14','M12 21A9 9 0 1 0 12 3A9 9 0 1 0 12 21M12 11V16M12 7V8','M3 6H21M9 6V3H15V6M6 6L7 21H17L18 6']
+const icon=i=>'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[i]+'"/></svg>'
+function calendar(s,week=false,picker=false){
+ const first=s.slice(0,8)+'01',offset=date(first).getDay(),start=week?shift(s,-date(s).getDay()):shift(first,-offset)
+ const count=week?7:7*Math.ceil((offset+new Date(date(s).getFullYear(),date(s).getMonth()+1,0).getDate())/7)
+ let html='<div class="grid">'+days.map(d=>'<small>'+d+'</small>').join('')
+ for(let i=0;i<count;i++){
+  const k=shift(start,i),logged=!picker&&goals.some(g=>g.logs[k]!=null)
+  html+=!week&&k.slice(0,7)!==s.slice(0,7)?'<span></span>':btn(date(k).getDate(),(picker?'pick:':'day:')+k,(k===today()?'current ':'')+(s===k?'selected ':'')+(logged?'logged':''),pretty(k)+(logged?' logged':''))
+ }
+ return html+'</div>'
+}
+const heading=(s,action)=>'<div class="row">'+btn('‹',action+':-1','','Previous month')+'<strong style="margin:auto">'+month(s)+'</strong>'+btn('›',action+':1','','Next month')+'</div>'
+const title=g=>'<b>'+esc(g.name)+'</b>'
+function card(g){
+ const st=stats(g),pct=Math.max(0,Math.round(st.ratio*100))
+ return '<article>'+btn(title(g)+'<small>'+esc(g.category)+' · '+pretty(g.end)+'</small><div class="row"><small>'+st.label+'</small><small class="end">'+pct+'%</small></div><progress max="100" value="'+pct+'"></progress>','detail:'+g.id,'grow full')+(g.paused?'Paused':g.end<today()?'Ended':g.start>today()?'Upcoming':'')+'</article>'
+}
+function render(){
+ const tabs=['Today','Resolutions','Journey']
+ $('nav').innerHTML=tabs.map((s,i)=>btn(icon(i)+s,'tab:'+i,i===tab?'active':'')).join('')
+ let html='<div class="row"><h1>'+tabs[tab]+'</h1>'+(tab!==1?btn(day===today()?pretty(day):'Back to today','day:'+today(),'end active'):'')+'</div>'
+ if(tab===1)html+=goals.map(card).join('')
+ else if(tab===2){
+  html+='<article>'+heading(day,'month')+calendar(day)+'<small>🟢 Logged activity · Blue fill marks today</small></article><h2>'+pretty(day)+'</h2>'+btn('View commitments','selected','light')
+  html+=goals.filter(g=>g.logs[day]!=null).map(g=>'<article>'+btn(title(g)+'<small>'+(numeric(g)?format(g,g.logs[day]):'Completed')+'</small>','detail:'+g.id,'grow full')+'</article>').join('')||'<p>No check-ins recorded.</p>'
+ }else{
+  const list=goals.filter(g=>!g.paused&&scheduled(g,day)&&(g.logs[day]!=null||!stats(g,day).complete))
+  html+='<article>'+calendar(day,true)+'</article>'
+  if(list.length)html+='<p>'+pretty(day)+' · '+list.filter(g=>g.logs[day]!=null).length+' of '+list.length+' checked in</p>'
+  for(const g of list){
+   const done=g.logs[day]!=null
+   html+='<article class="row">'+btn(title(g)+'<small>'+stats(g,day).label+'</small>','detail:'+g.id,'grow '+(done?'done':''))+(day<=today()?btn(numeric(g)?done?'Edit':'Log':done?'✓':'○','log:'+g.id,done?'light':'active','Check in '+g.name):'')+'</article>'
+  }
+  if(!list.length&&goals.length)html+='<p>No commitments due on '+pretty(day)+'.</p>'
+ }
+ if(!goals.length&&tab!==2)html+='<section class="hero"><img src="icon-192.png" width="76" alt=""><h2>What would you like to change?</h2><p>A space to become the person you envision.</p>'+btn('Create a resolution','add','primary')+'<small>Saved on this device. Export a backup from the menu to keep a copy.</small></section>'
+ main.innerHTML=html
+}
+function closePanel(){dirty=false;panel.close()}
+async function dismiss(){if(!busy&&(!dirty||await confirmBox('Discard unsaved changes?','Discard')))closePanel()}
+panel.oncancel=e=>{e.preventDefault();dismiss()}
+panel.oninput=()=>dirty=true
+function show(name,body,drawer=false){
+ dirty=false;panel.className=drawer?'drawer':''
+ panel.innerHTML=drawer?body:'<div class="row"><h2 class="grow">'+esc(name)+'</h2>'+btn('×','close','','Close')+'</div>'+body
+ panel.setAttribute('aria-label',name)
+ if(!panel.open)panel.showModal()
+ panel.scrollTop=0
+}
+const field=(label,id,value='',attrs='')=>'<label>'+esc(label)+'<input id="'+id+'" value="'+esc(value)+'" '+attrs+'></label>'
+const chips=(label,items,current,action)=>'<fieldset><legend>'+label+'</legend><div class="chips">'+items.map((x,i)=>btn(esc(x),action+':'+i).replace('type="button"','type="button" aria-pressed="'+current.includes(i)+'"')).join('')+'</div></fieldset>'
+const footer=remove=>'<footer>'+(remove?btn(icon(7),remove,'danger','Delete'):'')+btn('Cancel','close','light')+'<button class="primary">Save</button></footer>'
+let draft,editing,picking,view
+function editor(g){
+ editing=!!g
+ draft=g?structuredClone(g):{id:crypto.randomUUID(),name:'',category:'Personal Growth',why:'',start:today(),end:today().slice(0,4)+'-12-31',type:0,period:0,times:1,days:[],base:0,target:1,unit:'',logs:{},paused:false}
+ const x=draft
+ show(g?'Edit resolution':'New resolution','<form id="editor">'+field('Resolution','name',x.name,'required maxlength="100" placeholder="e.g. Read 12 books"')+'<div id="category"></div>'+(entries(x,'9999').length?'<p>Tracking type · '+types[x.type]+'</p>':'<div id="type"></div>')+'<div id="options"></div><div class="row">'+['start','end'].map((k,i)=>'<div class="grow"><small>'+(i?'Target date':'Start date')+'</small>'+btn(pretty(x[k]),'date:'+k,'light full')+'</div>').join('')+'</div>'+field('Why this matters (optional)','why',x.why,'maxlength="500"')+'<p class="danger" id="error"></p>'+footer(g?'remove':'')+'</form>')
+ updateOptions()
+ if(!g)$('#name').focus()
+}
+function updateOptions(){
+ const g=draft
+ $('#category').innerHTML=chips('Category',categories,[categories.indexOf(g.category)],'category')
+ if($('#type'))$('#type').innerHTML=chips('Tracking type',types,[g.type],'type')
+ const attrs='type="number" min="0" step="0.01" required inputmode="decimal"'
+ $('#options').innerHTML=g.type===0?chips('Frequency',periods,[g.period],'period')+(
+ g.period===3?chips('Choose days',days,g.days,'weekday'):g.period?field('Days per '+(g.period===1?'week (Mon–Sun)':'month'),'times',g.times,'required type="number" min="1" max="'+(g.period===1?7:31)+'"'):''):
+ numeric(g)?'<p>'+(g.type===3?'Log your latest measurement.':'Log the amount added each day.')+'</p>'+field('Starting value','base',amount(g,g.base),attrs)+field('Target','target',editing||g.target!==1?amount(g,g.target):'',attrs)+(money(g)?'<small>Philippine pesos (₱)</small>':field('Unit','unit',g.unit,'maxlength="24" required')):'<p>'+(g.type===4?'Check once when achieved.':'Check each day you kept this commitment.')+'</p>'
+}
+function collect(){
+ const g=draft
+ if($('#times'))g.times=Number($('#times').value)
+ if(numeric(g)){
+  for(const k of ['target','base'])g[k]=money(g)?Math.round(Number($('#'+k).value)*100):Number($('#'+k).value)
+  g.unit=$('#unit')?.value.trim()||''
+ }
+}
+function submitEditor(){
+ const g=draft
+ collect();g.name=$('#name').value.trim();g.why=$('#why').value.trim()
+ const error=!g.name?'Enter a resolution.':g.end<g.start?'Target date must follow the start date.':g.period===3&&!g.days.length?'Choose at least one day.':numeric(g)&&!money(g)&&!g.unit?'Enter a unit.':numeric(g)&&(g.type===3?g.target>=g.base:g.target<=g.base)?'Target must be '+(g.type===3?'lower':'higher')+' than the starting value.':''
+ if(error){$('#error').textContent=error;return}
+ if(editing)replace(g)
+ else{if(!inside(g,day))tab=1;save([...goals,g])}
+}
+function detail(g){
+ const logs=entries(g,'9999').reverse()
+ show(g.name,'<p>'+pretty(g.start)+' – '+pretty(g.end)+'</p><p>'+esc(g.why)+'</p><b>'+stats(g).label+'</b><div class="row">'+btn('Edit','edit:'+g.id,'light')+btn(g.paused?'Resume':'Pause','pause:'+g.id,'light')+(!g.paused&&scheduled(g,day)&&day<=today()&&(g.type!==4||!logs.length)?btn('Log '+pretty(day),'log:'+g.id,'primary'):'')+'</div><h2>History</h2>'+(logs.map(k=>btn(pretty(k)+' · '+(numeric(g)?format(g,g.logs[k]):'Completed'),'history:'+g.id+':'+k,'grow full')).join('')||'<p>No entries yet.</p>'))
+}
+function log(g,k){
+ if(!scheduled(g,k)&&g.logs[k]==null||k>today())return
+ const x=structuredClone(g)
+ if(!numeric(g)&&x.logs[k]==null){x.logs[k]=1;return replace(x)}
+ if(!numeric(g))return removeEntry(x,k)
+ draft=x;picking=k
+ show(g.name,'<form id="entry"><p>'+pretty(k)+'</p>'+field((g.type===3?'Measurement':'Total added this day')+' ('+(money(g)?'₱':g.unit)+')','value',g.logs[k]!=null?amount(g,g.logs[k]):'','required type="number" inputmode="decimal" min="'+(g.type===3?0:0.01)+'" step="0.01"')+footer(g.logs[k]!=null?'erase':'')+'</form>')
+ $('#value').focus()
+}
+async function removeEntry(g,k){
+ if(await confirmBox('Remove the check-in for '+pretty(k)+'?','Remove')){delete g.logs[k];replace(g)}
+}
+panel.onsubmit=e=>{
+ e.preventDefault()
+ if(e.target.id==='editor')submitEditor()
+ if(e.target.id==='entry'){
+  const n=Number($('#value').value)
+  draft.logs[picking]=money(draft)?Math.round(n*100):n
+  replace(draft)
+ }
+}
+function picker(){
+ ask.innerHTML=heading(view,'move')+calendar(view,false,true)+btn('Cancel','cancel')
+ if(!ask.open)ask.showModal()
+}
+function move(s,n){return key(new Date(date(s).getFullYear(),date(s).getMonth()+n,1,12))}
+function drawer(){
+ show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,3,4,0,5,6][i])+name,['year','export','import','install','refresh','about'][i])).join(''),true)
+}
+function backup(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'Unfold365',version:1,goals})],{type:'application/json'}))
+ a.download='Unfold365-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+$('#file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+  const data=JSON.parse(await f.text())
+  if(data.app!=='Unfold365'||data.version!==1||!Array.isArray(data.goals)||!data.goals.every(valid))throw Error()
+  if(await confirmBox('Replace all '+goals.length+' local resolutions with '+data.goals.length+' from this backup?','Replace'))save(data.goals,'Backup restored')
+ }catch{confirmBox('Invalid Unfold365 backup. Your data is unchanged.','OK')}
+}
+document.onclick=async e=>{
+ const b=e.target.closest('button')
+ if(!b){if(panel.className==='drawer'&&panel.contains(e.target))closePanel();return}
+ if(!db||busy)return
+ if(b.id==='menu')return drawer()
+ if(b.id==='add')return editor()
+ if(!b.dataset.do)return
+ const [a,id,k]=b.dataset.do.split(':'),g=goals.find(x=>x.id===id),i=Number(id)
+ if(panel.open&&panel.className==='drawer')closePanel()
+ switch(a){
+ case 'close':return dismiss()
+ case 'add':return editor()
+ case 'tab':tab=i;day=today();window.scrollTo(0,0);break
+ case 'day':day=id;break
+ case 'month':day=move(day,i);break
+ case 'detail':return detail(g)
+ case 'edit':return editor(g)
+ case 'pause':return replace({...g,paused:!g.paused})
+ case 'log':return log(g,day)
+ case 'history':return log(g,k)
+ case 'erase':return removeEntry(draft,picking)
+ case 'remove':if(await confirmBox('Delete this resolution and its entire history?','Delete'))save(goals.filter(x=>x.id!==draft.id),'Deleted');return
+ case 'category':draft.category=categories[i];dirty=true;$('#category').innerHTML=chips('Category',categories,[i],'category');return
+ case 'type':if(i===draft.type)return;Object.assign(draft,{type:i,period:0,times:1,days:[],base:0,target:1,unit:''});dirty=true;return updateOptions()
+ case 'period':draft.period=i;draft.times=1;dirty=true;return updateOptions()
+ case 'weekday':draft.days=draft.days.includes(i)?draft.days.filter(x=>x!==i):[...draft.days,i];dirty=true;return updateOptions()
+ case 'date':picking=id;view=draft[id];return picker()
+ case 'move':view=move(view,i);return picker()
+ case 'cancel':return ask.close()
+ case 'pick':draft[picking]=id;dirty=true;$('[data-do="date:'+picking+'"]').textContent=pretty(id);return ask.close()
+ case 'export':return backup()
+ case 'import':return $('#file').click()
+ case 'install':return show('Install App','<p>On iPhone, open in Safari, tap Share and choose Add to Home Screen. On Android, open the Chrome menu and choose Install app or Add to Home screen.</p><p>Export first if you already have browser records. Home Screen storage can be separate.</p>')
+ case 'refresh':return refresh()
+ case 'year':{
+  const y=today().slice(0,4),list=goals.filter(x=>x.start.slice(0,4)<=y&&x.end.slice(0,4)>=y)
+  return show('My Year · '+y,'<h2>'+list.length+' resolutions</h2><p>'+new Set(list.flatMap(x=>entries(x).filter(d=>d.startsWith(y)))).size+' days with check-ins</p>'+list.map(card).join(''))
+ }
+ case 'about':return show('Unfold365 · v1.0','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
+ case 'selected':closePanel();tab=0;break
+ }
+ render()
+}
+let last=today()
+function rollover(){
+ if(today()!==last){if(day===last)day=today();last=today();render()}
+}
+setInterval(rollover,30000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db){rollover();if(!panel.open&&!busy)read()}})
+async function refresh(){
+ try{
+  const reg=await navigator.serviceWorker.getRegistration()
+  await reg.update()
+  const worker=reg.installing||reg.waiting
+  if(!worker)return notify('You’re up to date')
+  const changed=new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))
+  if(reg.installing)worker.onstatechange=()=>{if(worker.state==='installed')worker.postMessage('activate')}
+  else worker.postMessage('activate')
+  await Promise.race([changed,new Promise((_,reject)=>setTimeout(reject,12000))])
+  if(!panel.open)location.reload()
+  else notify('Update ready. Reopen after saving.')
+ }catch{confirmBox('Unable to refresh. Check your connection and try again.','OK')}
+}
+const request=indexedDB.open('unfold365',1)
+request.onupgradeneeded=()=>request.result.createObjectStore('journal')
+request.onsuccess=()=>{db=request.result;read()}
+request.onerror=()=>main.textContent='Local storage unavailable. Allow site data and reopen Unfold365.'
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('Offline setup failed. Reopen online.'))
