@@ -1,5 +1,5 @@
-const cacheName='unfold365-1.0'
-const shell=['./','index.html','styles.css?v=1.0','app.js?v=1.0','manifest.json','favicon.ico','icon-192.png','icon-512.png','apple-touch-icon.png']
+const cacheName='unfold365-1.2'
+const shell=['./','index.html','styles.css?v=1.2','app.js?v=1.2','manifest.json','favicon.ico','icon-192.png','icon-512.png','apple-touch-icon.png']
 self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(shell)))
 self.onmessage=e=>{if(e.data==='activate')self.skipWaiting()}
 self.onactivate=e=>e.waitUntil((async()=>{

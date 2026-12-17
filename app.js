@@ -62,21 +62,21 @@ function confirmBox(msg,yes='Continue'){
  return new Promise(resolve=>ask.onclose=()=>resolve(ask.returnValue==='yes'))
 }
 function read(){
- const req=db.transaction('journal').objectStore('journal').get('data')
- req.onsuccess=()=>{goals=req.result?.goals||[];rev=req.result?.rev||0;render()}
+ const store=db.transaction('journal').objectStore('journal'), journal=store.get('memories'), req=store.get('data')
+ req.onsuccess=()=>{memories=journal.result||[];goals=req.result?.goals||[];rev=req.result?.rev||0;render()}
  req.onerror=()=>confirmBox('Could not load local data. Reopen the app.','OK')
 }
-async function save(next,msg='Saved'){
+async function save(next,msg='Saved',notes=memories){
  if(busy)return
- if(!next.every(valid)||new Set(next.map(g=>g.id)).size!==next.length)return confirmBox('Check the dates, values and schedule. Existing entries must stay within the date range.','OK')
+ if(!validNotes(notes)||!next.every(valid)||new Set(next.map(g=>g.id)).size!==next.length)return confirmBox('Check the dates, values and schedule. Existing entries must stay within the date range.','OK')
  busy=true
  try{
   await new Promise((resolve,reject)=>{
    const tx=db.transaction('journal','readwrite'),store=tx.objectStore('journal'),r=store.get('data')
-   r.onsuccess=()=>{if((r.result?.rev||0)!==rev)tx.abort();else store.put({goals:next,rev:rev+1},'data')}
+   r.onsuccess=()=>{if((r.result?.rev||0)!==rev)tx.abort();else {store.put({goals:next,rev:rev+1},'data');store.put(notes,'memories')}}
    tx.oncomplete=resolve;tx.onabort=reject
   })
-  rev++;goals=next;closePanel();render();notify(msg)
+  rev++;memories=notes;goals=next;closePanel();render();notify(msg)
  }catch{await confirmBox('Save failed. Check storage space or reload if another tab edited your data.','OK')}
  finally{busy=false}
 }
@@ -89,7 +89,7 @@ function calendar(s,week=false,picker=false){
  const count=week?7:7*Math.ceil((offset+new Date(date(s).getFullYear(),date(s).getMonth()+1,0).getDate())/7)
  let html='<div class="grid">'+days.map(d=>'<small>'+d+'</small>').join('')
  for(let i=0;i<count;i++){
-  const k=shift(start,i),logged=!picker&&goals.some(g=>g.logs[k]!=null)
+  const k=shift(start,i),logged=!picker&&(goals.some(g=>g.logs[k]!=null)||memories.some(m=>m.kind!==2&&m.date===k))
   html+=!week&&k.slice(0,7)!==s.slice(0,7)?'<span></span>':btn(date(k).getDate(),(picker?'pick:':'day:')+k,(k===today()?'current ':'')+(s===k?'selected ':'')+(logged?'logged':''),pretty(k)+(logged?' logged':''))
  }
  return html+'</div>'
@@ -104,9 +104,14 @@ function render(){
  const tabs=['Today','Resolutions','Journey']
  $('nav').innerHTML=tabs.map((s,i)=>btn(icon(i)+s,'tab:'+i,i===tab?'active':'')).join('')
  let html='<div class="row"><h1>'+tabs[tab]+'</h1>'+(tab!==1?btn(day===today()?pretty(day):'Back to today','day:'+today(),'end active'):'')+'</div>'
+ if(tab===0){
+  const ready=memories.filter(m=>m.kind===2&&!m.read&&m.open<=today())
+  if(ready.length)html+=btn('A letter from your past self is ready →','letters','light full')
+ }
  if(tab===1)html+=goals.map(card).join('')
  else if(tab===2){
   html+='<article>'+heading(day,'month')+calendar(day)+'<small>🟢 Logged activity · Blue fill marks today</small></article><h2>'+pretty(day)+'</h2>'+btn('View commitments','selected','light')
+  html+=journalDay(day)
   html+=goals.filter(g=>g.logs[day]!=null).map(g=>'<article>'+btn(title(g)+'<small>'+(numeric(g)?format(g,g.logs[day]):'Completed')+'</small>','detail:'+g.id,'grow full')+'</article>').join('')||'<p>No check-ins recorded.</p>'
  }else{
   const list=goals.filter(g=>!g.paused&&scheduled(g,day)&&(g.logs[day]!=null||!stats(g,day).complete))
@@ -119,6 +124,7 @@ function render(){
   if(!list.length&&goals.length)html+='<p>No commitments due on '+pretty(day)+'.</p>'
  }
  if(!goals.length&&tab!==2)html+='<section class="hero"><img src="icon-192.png" width="76" alt=""><h2>What would you like to change?</h2><p>A space to become the person you envision.</p>'+btn('Create a resolution','add','primary')+'<small>Saved on this device. Export a backup from the menu to keep a copy.</small></section>'
+ if(tab===0&&day<=today())html+=btn('✎  Reflect on '+pretty(day),'note:0','active full')
  main.innerHTML=html
 }
 function closePanel(){dirty=false;panel.close()}
@@ -187,6 +193,7 @@ async function removeEntry(g,k){
 }
 panel.onsubmit=e=>{
  e.preventDefault()
+ if(e.target.id==='writing')return submitNote()
  if(e.target.id==='editor')submitEditor()
  if(e.target.id==='entry'){
   const n=Number($('#value').value)
@@ -200,11 +207,11 @@ function picker(){
 }
 function move(s,n){return key(new Date(date(s).getFullYear(),date(s).getMonth()+n,1,12))}
 function drawer(){
- show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,3,4,0,5,6][i])+name,['year','export','import','install','refresh','about'][i])).join(''),true)
+ show('Menu','<h2>Unfold365</h2><p>A space to become the person you envision.</p>'+['My Year','Journal & Milestones','Letters to Myself','Export Backup','Import Backup','Install App','Refresh App','About Unfold365'].map((name,i)=>btn(icon([2,1,8,3,4,0,5,6][i])+name,['year','journal','letters','export','import','install','refresh','about'][i])).join(''),true)
 }
 function backup(){
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'Unfold365',version:1,goals})],{type:'application/json'}))
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'Unfold365',version:2,goals,memories})],{type:'application/json'}))
  a.download='Unfold365-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 $('#file').onchange=async e=>{
@@ -212,8 +219,9 @@ $('#file').onchange=async e=>{
  e.target.value=''
  try{
   const data=JSON.parse(await f.text())
-  if(data.app!=='Unfold365'||data.version!==1||!Array.isArray(data.goals)||!data.goals.every(valid))throw Error()
-  if(await confirmBox('Replace all '+goals.length+' local resolutions with '+data.goals.length+' from this backup?','Replace'))save(data.goals,'Backup restored')
+  const notes=restoreNotes(data)
+  const prompt=data.version===1?'Replace resolutions from this v1.0 backup? Journal and letters will stay unchanged.':'Replace ALL local resolutions, journal entries and letters with '+data.goals.length+' resolutions and '+notes.length+' journal items from this backup?'
+  if(await confirmBox(prompt,'Replace'))save(data.goals,'Backup restored',notes)
  }catch{confirmBox('Invalid Unfold365 backup. Your data is unchanged.','OK')}
 }
 document.onclick=async e=>{
@@ -246,6 +254,11 @@ document.onclick=async e=>{
  case 'move':view=move(view,i);return picker()
  case 'cancel':return ask.close()
  case 'pick':draft[picking]=id;dirty=true;$('[data-do="date:'+picking+'"]').textContent=pretty(id);return ask.close()
+ case 'journal':return bookshelf(false)
+ case 'letters':return bookshelf(true)
+ case 'note':return compose(i,null,k||day)
+ case 'memory':return openMemory(id)
+ case 'discardNote':if(await confirmBox('Permanently delete this entry?','Delete'))save(goals,'Deleted',memories.filter(m=>m.id!==id));return
  case 'export':return backup()
  case 'import':return $('#file').click()
  case 'install':return show('Install App','<p>On iPhone, open in Safari, tap Share and choose Add to Home Screen. On Android, open the Chrome menu and choose Install app or Add to Home screen.</p><p>Export first if you already have browser records. Home Screen storage can be separate.</p>')
@@ -254,7 +267,7 @@ document.onclick=async e=>{
   const y=today().slice(0,4),list=goals.filter(x=>x.start.slice(0,4)<=y&&x.end.slice(0,4)>=y)
   return show('My Year · '+y,'<h2>'+list.length+' resolutions</h2><p>'+new Set(list.flatMap(x=>entries(x).filter(d=>d.startsWith(y)))).size+' days with check-ins</p>'+list.map(card).join(''))
  }
- case 'about':return show('Unfold365 · v1.0','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
+ case 'about':return show('Unfold365 · v1.2','<p>A space to become the person you envision.</p><p>Free, ad-free and stored on this device. Clearing site data can erase your records. Export regular backups and keep them private.</p><p>Use Journey to select a past date, then tap View commitments to log it.</p>'+btn('Show selected day','selected','light'))
  case 'selected':closePanel();tab=0;break
  }
  render()
@@ -284,3 +297,79 @@ request.onupgradeneeded=()=>request.result.createObjectStore('journal')
 request.onsuccess=()=>{db=request.result;read()}
 request.onerror=()=>main.textContent='Local storage unavailable. Allow site data and reopen Unfold365.'
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('Offline setup failed. Reopen online.'))
+
+// Separate IndexedDB key keeps journal data safe if an older tab writes goals.
+let memories=[]
+const kinds=['Reflection','Milestone','Letter to My Future Self']
+paths.push('M2 5H22V19H2ZM2 5L12 13L22 5')
+function validNotes(items){
+ return Array.isArray(items)&&items.every(m=>m&&typeof m.id==='string'&&/^[a-f0-9-]{36}$/.test(m.id)&&
+  [0,1,2].includes(m.kind)&&validDate(m.date)&&typeof m.text==='string'&&m.text.trim()&&m.text.length<=12000&&
+  (m.kind!==2||(validDate(m.open)&&m.open>m.date&&typeof m.read==='boolean'))) &&
+  new Set(items.map(m=>m.id)).size===items.length
+}
+function restoreNotes(data){
+ if(data.app!=='Unfold365'||![1,2].includes(data.version)||!Array.isArray(data.goals)||!data.goals.every(valid)||
+  new Set(data.goals.map(g=>g.id)).size!==data.goals.length||
+  (data.version===2&&!validNotes(data.memories)))throw Error('Invalid backup')
+ return data.version===1?memories:data.memories
+}
+function noteRows(items){
+ return '<div class="note-list">'+items.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(m=>{
+  const description=m.kind===2?(m.open>today()?'Sealed until '+pretty(m.open):m.read?'Read again':'Ready to open'):esc(m.text)
+  return btn('<b>'+kinds[m.kind]+'</b><small>'+pretty(m.date)+'</small><small class="preview">'+description+'</small>','memory:'+m.id,'grow full')
+ }).join('')+'</div>'
+}
+function journalDay(d){
+ const notes=memories.filter(m=>m.kind!==2&&m.date===d)
+ return '<article><div class="row"><b class="grow">Journal</b>'+btn('View all','journal','active')+'</div>'+noteRows(notes)+
+ (d<=today()?btn('+ Reflection','note:0','active')+btn('+ Milestone','note:1','active'):'')+'</article>'
+}
+function bookshelf(letters){
+ const items=memories.filter(m=>(m.kind===2)===letters)
+ const actions=letters?'<div class="letter">'+icon(8)+'<h2>Dear future me,</h2><p>What do you hope to remember about today?</p>'+btn('Write a letter','note:2','primary')+'</div>':
+ '<p>Capture a thought or celebrate a personal win.</p>'+btn('+ Reflection','note:0:'+today(),'light')+btn('+ Milestone','note:1:'+today(),'active')
+ show(letters?'Letters to Myself':'Journal & Milestones',actions+noteRows(items))
+}
+function compose(kind,m=null,d=today()){
+ const letter=kind===2
+ const yearEnd=today().slice(0,4)+'-12-31'
+ draft=m?{...m}:{kind,id:crypto.randomUUID(),date:letter?today():d,text:'',read:false,open:yearEnd>today()?yearEnd:shift(today(),365)}
+ const fieldName=letter?'open':'date'
+ const prompt=['What did you learn today?','What are you proud of?','Dear future me,'][kind]
+ show(kinds[kind],'<form id="writing"><small>'+(letter?'Open on':'Entry date')+'</small>'+
+  btn(pretty(draft[fieldName]),'date:'+fieldName,'light full')+
+  '<label>'+prompt+'<textarea required maxlength="12000" rows="'+(letter?9:5)+'" id="words">'+esc(draft.text)+'</textarea></label>'+
+  (letter?'<p>Once sealed, you can read this letter on the selected date. The seal uses your device clock. Text stays unencrypted on this device and in exported backups.</p>':'')+
+  '<p class="danger" id="noteError"></p>'+footer(m?'discardNote:'+m.id:'').replace('>Save<',letter?'>Seal letter<':'>Save<')+'</form>')
+ if(!m)$('#words').focus()
+}
+async function submitNote(){
+ const m={...draft,text:$('#words').value.trim()}
+ const error=!m.text?'Write something first.':m.kind===2&&m.open<=today()?'Choose a future opening date.':m.date>today()?'Choose today or a past date.':''
+ if(error){$('#noteError').textContent=error;return}
+ if(m.kind===2&&!await confirmBox('Seal until '+pretty(m.open)+'? You cannot edit a sealed letter.','Seal'))return
+ await save(goals,m.kind===2?'Letter sealed':'Entry saved',[m,...memories.filter(x=>x.id!==m.id)])
+ if(!panel.open)bookshelf(m.kind===2)
+}
+async function openMemory(id){
+ const m=memories.find(x=>x.id===id)
+ if(!m)return
+ if(m.kind!==2)return compose(m.kind,m)
+ const locked=m.open>today()
+ let body='<p>Written '+pretty(m.date)+'</p>'
+ if(locked)body+='<div class="letter">Sealed until '+pretty(m.open)+'</div>'
+ else{
+  if(!m.read){
+   await save(goals,'Letter opened',memories.map(x=>x.id===id?{...x,read:true}:x))
+   if(panel.open)return
+  }
+  const during=k=>k>=m.date&&k<=m.open
+  const wins=memories.filter(x=>x.kind===1&&during(x.date))
+  const activeDays=new Set(goals.flatMap(g=>entries(g,m.open).filter(during)))
+  const achieved=goals.filter(g=>(numeric(g)||g.type===4)&&entries(g,m.open).some(k=>during(k)&&stats(g,k).complete))
+  body+='<div class="letter prose">Dear future me,\n\n'+esc(m.text)+'</div><h2>Since you wrote this</h2><p>'+activeDays.size+' days with check-ins through '+pretty(m.open)+'</p>'+
+   achieved.map(g=>'<p>✓ '+esc(g.name)+'</p>').join('')+noteRows(wins)
+ }
+ show('Letter from '+pretty(m.date),body+btn('All letters','letters','active')+btn(icon(7),'discardNote:'+id,'danger','Delete letter'))
+}

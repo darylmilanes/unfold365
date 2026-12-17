@@ -1,4 +1,4 @@
-# Unfold365 v1.0
+# Unfold365 v1.2
 
 A space to become the person you envision.
 
@@ -6,8 +6,14 @@ Publish main / (root) with GitHub Pages over HTTPS. Open the project URL online 
 
 Today shows scheduled check-ins. Choose Journey → date → View commitments to backfill. Use Resolutions to edit, pause, delete or change a history entry. Habit quotas count distinct dates per Monday–Sunday week or calendar month. Custom habits use selected weekdays. Count and savings use daily additions, with savings stored in centavos. Decrease uses the latest measurement. One-time goals finish once. Abstinence counts confirmed days without assuming a missed check-in means a lapse.
 
-Records stay in IndexedDB on this device and browser profile. No accounts, sync or Firestore rules. Export JSON regularly and before clearing storage or switching to an installed app. Import replaces all resolutions after confirmation. Backups are plaintext. Treat other scripts hosted on the same origin as trusted.
+Records stay in IndexedDB on this device and browser profile. No accounts, sync or Firestore rules. Export JSON regularly and before clearing storage or switching to an installed app. Import replaces all records after confirmation. Older v1.0 backups replace only resolutions. Backups are plaintext. Treat other scripts hosted on the same origin as trusted.
 
-Release files include index.html, styles.css, app.js, sw.js, manifest.json, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico, test.cjs and README.md. Keep versioned asset URLs, header and cache name aligned. Suggested commit message is "Build Unfold365 v1.0 with local resolution tracking and offline support".
+Release files include index.html, styles.css, app.js, sw.js, manifest.json, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico, test.cjs and README.md. Keep versioned asset URLs, header and cache name aligned. Suggested commit message is "Add reflections, milestones and future letters in Unfold365 v1.2".
 
 Manual smoke tests before wider distribution include Safari and Android installation, midnight rollover, offline relaunch, backup round trip, sidebar dismissal, keyboard layout and refresh after deployment.
+
+## Journal and letters
+
+Use Today to reflect or Journey to choose a date and record a milestone. Open Journal & Milestones from the sidebar to edit or delete entries. Letters to Myself lets you write a letter and choose a future date. Today shows a reminder once it is ready. Open the letter to see check-in days, milestones and recorded targets reached during that period. These summaries use the current records and targets. Sealing is symbolic and uses local device time. No encryption or external notifications. Sealed letters can be deleted with confirmation.
+
+The app keeps the original database and adds a memories key in the journal store. Export before upgrades. Close older tabs before using the new version. A v1.0 app cannot read v1.2 backups.

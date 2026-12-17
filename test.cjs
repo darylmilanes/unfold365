@@ -9,7 +9,7 @@ assert.match(main.innerHTML,/Create a resolution/)
 editor()
 const sample={...draft,name:'Exercise',start:'2026-01-01',end:'2027-12-31'}
 for(let type=0;type<6;type++){
- const g={...sample,type,base:type===3?86:0,target:type===3?75:100,logs:{'2026-12-14':type===3?81:type===2?25:1}}
+ const g={...sample,id:crypto.randomUUID(),type,base:type===3?86:0,target:type===3?75:100,logs:{'2026-12-14':type===3?81:type===2?25:1}}
  assert.ok(valid(JSON.parse(JSON.stringify(g))))
  assert.ok(!valid({...g,logs:{'2025-01-01':1}}))
  assert.ok(!valid({...g,logs:{'2026-01-01':'bad'}}))
@@ -27,6 +27,27 @@ assert.equal(shift('2028-02-28',1),'2028-02-29')
 day='2026-12-14'
 for(tab=0;tab<3;tab++){render();assert.match(main.innerHTML,/Exercise/)}
 drawer();assert.match(panel.innerHTML,/Export Backup/)
+const letter={kind:2,id:crypto.randomUUID(),date:shift(today(),-1),open:shift(today(),1),read:false,text:'private message'}
+const milestone={kind:1,id:crypto.randomUUID(),date:today(),text:'first <win>'}
+memories=[letter,milestone,{...milestone,kind:0,id:crypto.randomUUID()}]
+assert.ok(validNotes(memories))
+assert.equal(restoreNotes({app:'Unfold365',version:1,goals}),memories)
+const data={app:'Unfold365',version:2,goals,memories}
+assert.deepEqual(restoreNotes(JSON.parse(JSON.stringify(data))),memories)
+assert.throws(()=>restoreNotes({...data,memories:[letter,letter]}))
+assert.throws(()=>restoreNotes({...data,memories:[{...letter,open:letter.date}]}))
+assert.match(journalDay(today()),/first &lt;win>/)
+assert.doesNotMatch(noteRows(memories),/private message/)
+openMemory(letter.id)
+assert.match(panel.innerHTML,/Sealed until/)
+assert.doesNotMatch(panel.innerHTML,/private message/)
+letter.open=today();tab=0;render()
+assert.match(main.innerHTML,/past self is ready/)
+letter.read=true;openMemory(letter.id)
+assert.match(panel.innerHTML,/private message/)
+assert.match(panel.innerHTML,/first &lt;win>/)
+compose(2)
+assert.match(panel.innerHTML,/Seal letter/)
 `)
 const self={}
 eval(fs.readFileSync('sw.js','utf8')+`
